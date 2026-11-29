@@ -575,6 +575,15 @@ function initKnockout(tournamentRecord){
 /* NEW Sites interface. Ranking and qualification rules remain in live-core.js;
    production match writes and retry rules remain in live-access.js. */
 'use strict';
+let qualificationUnlockId = null;
+window.unlockQualification = function(){
+    if (!isEditing || !tournamentData?.league || tournamentData.leagueState?.hasGroupScores) return;
+    const password = prompt('Passwort für Änderung der Vorrunde eingeben:');
+    if (password === null) return;
+    if (password !== 'edith') { showToast('Falsches Passwort','error'); return; }
+    qualificationUnlockId = tournamentId;
+    renderAll();
+};
 const LIVE_DEMO = new URLSearchParams(location.search).get('demo') === '1';
 let lastLoadedAt = null;
 let loadFailed = false;
@@ -654,11 +663,19 @@ window.renderAll = function () {
     const area = document.getElementById('matchesArea');
     const previousQualification = area.querySelector('details.qualification-results');
     const qualificationOpen = previousQualification?.open === true;
+    const league = tournamentData.league;
+    const qCount = league?.qualificationRounds || 0;
+    const qualificationComplete = !!league && qCount > 0 &&
+        tournamentData.s_new.slice(0,qCount).length === qCount &&
+        tournamentData.s_new.slice(0,qCount).every(r=>r.matches.every(m=>m.score?.length===2 && m.score.every(v=>v!=null && v!==''))) &&
+        tournamentData.s_new.slice(qCount).length === league.times.length &&
+        tournamentData.s_new.slice(qCount).every(r=>r.isFinale && r.matches.length===league.groups.length) &&
+        tournamentData.leagueState?.groupStandings?.length === league.groups.length;
     const roundMarkup = tournamentData.s_new.map((round, rIdx) => {
         const matches = round.matches.map((match, mIdx) => {
             const values = draftValues.get(rIdx+'-'+mIdx) || match.score || [];
             const hasScore = match.score?.length === 2 && match.score.every(v => v != null && v !== '');
-            const locked = tournamentData.league && !round.isFinale && tournamentData.leagueState?.hasGroupScores;
+            const locked = tournamentData.league && !round.isFinale && (tournamentData.leagueState?.hasGroupScores || (qualificationComplete && qualificationUnlockId !== tournamentId));
             if (tournamentData.league || (!round.isFinale && !round.isBalance)) { total++; if (hasScore) played++; }
             const score1 = parseInt(match.score?.[0]) || 0, score2 = parseInt(match.score?.[1]) || 0;
             const focused = [...match.team1, ...match.team2].some(id => focusIds.includes(id));
@@ -668,16 +685,8 @@ window.renderAll = function () {
         const pause = (round.pause || []).map(id => tournamentData.p[id]).filter(Boolean);
         return `<section class="round"><div class="round-heading"><div class="round-label"><span class="round-number">${escapeHTML(round.id)}</span><strong>${round.isFinale ? 'Finale' : round.isBalance ? 'Ausgleichsrunde' : 'Runde ' + escapeHTML(round.id)}</strong></div><span>${escapeHTML(round.time || '')}</span></div><div class="matches-grid">${matches}</div>${pause.length ? `<div class="pause-row"><b>PAUSE</b><strong>${pause.map(escapeHTML).join(', ')}</strong></div>` : ''}</section>`;
     });
-    const league = tournamentData.league;
-    const qCount = league?.qualificationRounds || 0;
-    const qualificationComplete = !!league && qCount > 0 &&
-        tournamentData.s_new.slice(0,qCount).length === qCount &&
-        tournamentData.s_new.slice(0,qCount).every(r=>r.matches.every(m=>m.score?.length===2 && m.score.every(v=>v!=null && v!==''))) &&
-        tournamentData.s_new.slice(qCount).length === league.times.length &&
-        tournamentData.s_new.slice(qCount).every(r=>r.isFinale && r.matches.length===league.groups.length) &&
-        tournamentData.leagueState?.groupStandings?.length === league.groups.length;
     area.innerHTML = qualificationComplete
-        ? '<details class="qualification-results panel" style="margin-bottom:16px" '+(qualificationOpen?'open':'')+'><summary style="cursor:pointer;padding:12px;font-weight:700">Vorrunde · Ergebnisse anzeigen / ausblenden</summary>'+roundMarkup.slice(0,qCount).join('')+'</details>'+roundMarkup.slice(qCount).join('')
+        ? '<details class="qualification-results panel" style="margin-bottom:16px" '+(qualificationOpen?'open':'')+'><summary style="cursor:pointer;padding:12px;font-weight:700">Vorrunde · Ergebnisse anzeigen / ausblenden</summary>'+(isEditing && !tournamentData.leagueState?.hasGroupScores && qualificationUnlockId !== tournamentId ? '<button type="button" class="button secondary" onclick="unlockQualification()">Vorrunde ändern · Passwort</button>' : '')+roundMarkup.slice(0,qCount).join('')+'</details>'+roundMarkup.slice(qCount).join('')
         : roundMarkup.join('');
     if (league) {
         const qualifiers = tournamentData.s_new.slice(0,league.qualificationRounds);
@@ -978,7 +987,7 @@ window.__padelLegacyInit = async function () {
 
       updateFloatingButton();
       if (dirtyMatches.size === 0 && saved) {
-        if (tournamentData.league) await loadTournament();
+        if (tournamentData.league) { qualificationUnlockId = null; await loadTournament(); }
         else renderAll();
       }
 
