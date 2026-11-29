@@ -651,7 +651,10 @@ window.renderAll = function () {
     }
     const names = ids => ids.filter(id => id !== null && id !== undefined).map(id => `<span class="${focusIds.includes(id) ? 'focus-name' : ''}">${escapeHTML(tournamentData.p[id] || 'Virtuell')}</span>`).join('') || '<span>Virtuell</span>';
     let played = 0, total = 0;
-    document.getElementById('matchesArea').innerHTML = tournamentData.s_new.map((round, rIdx) => {
+    const area = document.getElementById('matchesArea');
+    const previousQualification = area.querySelector('details.qualification-results');
+    const qualificationOpen = previousQualification?.open === true;
+    const roundMarkup = tournamentData.s_new.map((round, rIdx) => {
         const matches = round.matches.map((match, mIdx) => {
             const values = draftValues.get(rIdx+'-'+mIdx) || match.score || [];
             const hasScore = match.score?.length === 2 && match.score.every(v => v != null && v !== '');
@@ -664,8 +667,18 @@ window.renderAll = function () {
         }).join('');
         const pause = (round.pause || []).map(id => tournamentData.p[id]).filter(Boolean);
         return `<section class="round"><div class="round-heading"><div class="round-label"><span class="round-number">${escapeHTML(round.id)}</span><strong>${round.isFinale ? 'Finale' : round.isBalance ? 'Ausgleichsrunde' : 'Runde ' + escapeHTML(round.id)}</strong></div><span>${escapeHTML(round.time || '')}</span></div><div class="matches-grid">${matches}</div>${pause.length ? `<div class="pause-row"><b>PAUSE</b><strong>${pause.map(escapeHTML).join(', ')}</strong></div>` : ''}</section>`;
-    }).join('');
+    });
     const league = tournamentData.league;
+    const qCount = league?.qualificationRounds || 0;
+    const qualificationComplete = !!league && qCount > 0 &&
+        tournamentData.s_new.slice(0,qCount).length === qCount &&
+        tournamentData.s_new.slice(0,qCount).every(r=>r.matches.every(m=>m.score?.length===2 && m.score.every(v=>v!=null && v!==''))) &&
+        tournamentData.s_new.slice(qCount).length === league.times.length &&
+        tournamentData.s_new.slice(qCount).every(r=>r.isFinale && r.matches.length===league.groups.length) &&
+        tournamentData.leagueState?.groupStandings?.length === league.groups.length;
+    area.innerHTML = qualificationComplete
+        ? '<details class="qualification-results panel" style="margin-bottom:16px" '+(qualificationOpen?'open':'')+'><summary style="cursor:pointer;padding:12px;font-weight:700">Vorrunde · Ergebnisse anzeigen / ausblenden</summary>'+roundMarkup.slice(0,qCount).join('')+'</details>'+roundMarkup.slice(qCount).join('')
+        : roundMarkup.join('');
     if (league) {
         const qualifiers = tournamentData.s_new.slice(0,league.qualificationRounds);
         total = qualifiers.reduce((n,r)=>n+r.matches.length,0) + league.groups.length * league.times.length;
