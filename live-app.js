@@ -382,6 +382,10 @@ function renderAll(){
 }
 
 function sortQualification(stats) {
+    if (tournamentData.rankingRule === 'games-wins-draws-diff-lot') {
+        const lot = tournamentData.rankingLot || [];
+        return stats.sort((a,b) => b.points-a.points || b.wins-a.wins || b.draws-a.draws || b.diff-a.diff || lot.indexOf(a.ids[0])-lot.indexOf(b.ids[0]));
+    }
     const lot = tournamentData.league?.lot;
     if (!lot) return stats.sort((a,b) => b.points-a.points || b.diff-a.diff);
     return stats.sort((a,b) => b.points-a.points || b.wins-a.wins || lot.indexOf(a.ids[0])-lot.indexOf(b.ids[0]));
